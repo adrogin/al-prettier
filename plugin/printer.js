@@ -211,7 +211,7 @@ function print(path, options, print, args) {
             return printTableExtObject(path, options, print);
 
         case ALParser.RULE_tableExtFieldModification:
-            return printTableExtFieldModification(path, node, print);
+            return printTableExtFieldModification(path, options, print);
 
         //#endregion Table extension object
 
@@ -1155,7 +1155,7 @@ function printTableExtObject(path, options, print) {
     return [tableExt, " ", objectId, " ", objectName, " ", extendsKeyword, " ", extendedObjectName, hardline, lBrace, ...body, rBrace];
 }
 
-function printTableExtFieldModification(path, node, print) {
+function printTableExtFieldModification(path, options, print) {
     // Grammar: MODIFY LPAREN identifier RPAREN LBRACE tableFieldPropertiesList? triggersList? RBRACE;
     const children = path.node.children;
     const modifyKeyword = path.call(print, 'children', 0);

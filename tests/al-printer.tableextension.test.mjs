@@ -113,4 +113,52 @@ tableextension 55111 "Let's Extend Something" extends "Something Extendable"
 
         return alFormat(code).then(formattedCode => expect(formattedCode).to.equal(expected))
     });
+
+    it('Table extension with an empty modify block', () => {
+        const code = `
+tableextension 55111 "Let's Extend Something" extends "Something Extendable"
+{
+    fields{
+        modify("Some Field")
+        {
+        }
+    }
+}`;
+
+        const expected = `tableextension 55111 "Let's Extend Something" extends "Something Extendable"
+{
+  fields
+  {
+    modify("Some Field") {}
+  }
+}
+`;
+
+        return alFormat(code).then(formattedCode => expect(formattedCode).to.equal(expected))
+    });
+
+    it('Table extension with an empty modify block and collapseEmptyBraces disabled', () => {
+        const code = `
+tableextension 55111 "Let's Extend Something" extends "Something Extendable"
+{
+    fields{
+        modify("Some Field")
+        {
+        }
+    }
+}`;
+
+        const expected = `tableextension 55111 "Let's Extend Something" extends "Something Extendable"
+{
+  fields
+  {
+    modify("Some Field")
+    {
+    }
+  }
+}
+`;
+
+        return alFormat(code, { collapseEmptyBraces: false }).then(formattedCode => expect(formattedCode).to.equal(expected))
+    });
 });
