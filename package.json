@@ -2,7 +2,7 @@
     "name": "al-prettier-vscode",
     "displayName": "AL Prettier",
     "description": "Prettier formatter for AL language in VS Code",
-    "version": "0.5.1",
+    "version": "0.6.1",
     "publisher": "alexander-drogin",
     "author": {
         "name": "Alexander Drogin"
@@ -80,6 +80,11 @@
                     "type": "boolean",
                     "default": true,
                     "description": "Place curly braces without content between them on one line. This option applies, for example, to table field or key definitions without properties."
+                },
+                "alPrettier.wrapOneParameterPerLine": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Wrap long procedure parameters list placing each parameter on a new line. If set to false, lines are wrapped only when the maximum print width is exceeded. This option also applies to arguments list in procedure calls."
                 }
             }
         }
