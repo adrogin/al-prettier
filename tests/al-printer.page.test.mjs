@@ -1326,4 +1326,26 @@ describe('Page field properties', () => {
 
         return alFormat(code).then(formattedCode => expect(formattedCode).to.equal(expected));
     });
+
+    it('Separator in a repeater control', () => {
+        const code = `page 50000 MyPage
+{
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Type; Rec.Type) { }
+                separator(MySeparator) { }
+                field("No."; Rec."No.") { }
+            }
+        }
+    }
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
 });
