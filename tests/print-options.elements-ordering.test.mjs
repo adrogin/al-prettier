@@ -364,4 +364,39 @@ page 50000 MyPage
         }).then(formattedCode =>
             expect(formattedCode).to.equal(expected))
     });
+
+    it('Procedures separated by variables are printed with a blank line between them when variables are grouped', () => {
+        const code = `codeunit 50000 MyCodeunit
+{
+    procedure First()
+    begin
+    end;
+
+    var
+        MyVar: Integer;
+
+    procedure Second()
+    begin
+    end;
+}
+`;
+
+        const expected = `codeunit 50000 MyCodeunit
+{
+    procedure First()
+    begin
+    end;
+
+    procedure Second()
+    begin
+    end;
+
+    var
+        MyVar: Integer;
+}
+`;
+
+        return alFormat(code, { groupGlobalVars: "bottom", tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(expected))
+    });
 });

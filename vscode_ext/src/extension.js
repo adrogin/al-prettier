@@ -13,7 +13,6 @@ function logFormattingError(error) {
     // (see plugin/parser.js), so the output channel only needs that single line.
     const errorMessage = error instanceof Error ? error.message : String(error);
     outputChannel.appendLine(errorMessage);
-    outputChannel.show(true);
     return errorMessage;
 }
 

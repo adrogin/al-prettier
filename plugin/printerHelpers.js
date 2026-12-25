@@ -1,12 +1,38 @@
 import ALParser from '../parser/ALParser.js';
 
+/**
+ * Splits children of a statementList node into statements paired with their terminating semicolons.
+ * A missing statement (empty statement) or a missing semicolon (last statement in the list) has the index -1.
+ */
+export function getStatementListItems(node) {
+    const items = [];
+    const children = node.children;
+
+    for (let i = 0; i < children.length; i++) {
+        const hasStatement = children[i].ruleIndex === ALParser.RULE_statement;
+        const statementIdx = hasStatement ? i : -1;
+        if (hasStatement && children[i + 1]?.symbol?.type === ALParser.SEMICOLON) {
+            i++;
+        }
+        const separatorIdx = children[i].symbol?.type === ALParser.SEMICOLON ? i : -1;
+
+        items.push({
+            statementIdx,
+            separatorIdx,
+            firstLine: hasStatement ? children[statementIdx].start.line : children[separatorIdx].symbol.line,
+            lastLine: separatorIdx > -1 ? children[separatorIdx].symbol.line : children[statementIdx].stop.line
+        });
+    }
+
+    return items;
+}
+
 export function isParagraphStatement(node) {
     if (!node || !node.ruleIndex) {
         return false;
     }
 
     switch (node.ruleIndex) {
-        case ALParser.RULE_statementWithSeparator:
         case ALParser.RULE_statement: {
             if (!node.children || !node.children.length || node.children.length === 0) {
                 return false;
@@ -31,7 +57,7 @@ export function isCompoundStatement(node) {
         return false;
     }
 
-    if (node.ruleIndex === ALParser.RULE_statementList && node.children.length > 1) {
+    if (node.ruleIndex === ALParser.RULE_statementList && getStatementListItems(node).length > 1) {
         return false;
     }
 
@@ -48,10 +74,6 @@ export function shouldAddBlankLineAfter(node) {
     }
 
     if (node.children.length === 1) {
-        return shouldAddBlankLineAfter(node.children[0]);
-    }
-
-    if (node.ruleIndex === ALParser.RULE_statementWithSeparator) {
         return shouldAddBlankLineAfter(node.children[0]);
     }
 

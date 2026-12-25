@@ -1,6 +1,6 @@
 import * as prettier from 'prettier';
 import ALParser from '../parser/ALParser.js';
-import { isParagraphStatement, isCompoundStatement, shouldAddBlankLineAfter, isIfStatementContext } from "./printerHelpers.js";
+import { getStatementListItems, isParagraphStatement, isCompoundStatement, shouldAddBlankLineAfter, isIfStatementContext } from "./printerHelpers.js";
 import { TokenFormatter } from './tokenFormatter.js';
 
 const { hardline, join, indent, group, fill, line, softline } = prettier.doc.builders;
@@ -211,7 +211,7 @@ function print(path, options, print, args) {
             return printTableExtObject(path, options, print);
 
         case ALParser.RULE_tableExtFieldModification:
-            return printTableExtFieldModification(path, options, print);
+            return printTableExtFieldModification(path, node, print);
 
         //#endregion Table extension object
 
@@ -553,9 +553,8 @@ function print(path, options, print, args) {
         case ALParser.RULE_triggerDefinition:
             return printTriggerDefinition(path, options, print);
 
-        case ALParser.RULE_proceduresList:
         case ALParser.RULE_triggersList:
-            return printProceduresList(path, options, print);
+            return printTriggersList(path, options, print);
 
         case ALParser.RULE_procedureDefinition:
             return printProcedureDefinition(path, options, print);
@@ -577,9 +576,6 @@ function print(path, options, print, args) {
 
         case ALParser.RULE_statement:
             return printStatement(path, options, print);
-
-        case ALParser.RULE_statementWithSeparator:
-            return printStatementWithSeparator(path, options, print);
 
         case ALParser.RULE_statementList:
             return printStatementList(path, options, print);
@@ -681,7 +677,7 @@ function print(path, options, print, args) {
             return printBinaryExpression(path, options, print, args);
 
         case ALParser.RULE_logicalInExpression:
-            return printLogicalInExpression(path, options, print);
+            return printLogicalInExpression(path, options, print, args);
 
         case ALParser.RULE_logicalOrExpression:
         case ALParser.RULE_logicalAndExpression:
@@ -692,8 +688,8 @@ function print(path, options, print, args) {
         case ALParser.RULE_exitStatement:
             return printExitStatement(path, options, print, args);
 
-        case ALParser.RULE_ternaryExpression:
-            return printTernaryExpression(path, options, print);
+        case ALParser.RULE_expression:
+            return printExpression(path, options, print, args);
 
         case ALParser.RULE_typeTestExpression:
         case ALParser.RULE_typeCastExpression:
@@ -808,7 +804,6 @@ function insertBlankLinesInComments(comments) {
     const firstComment = comments[0];
     if (comments[0].leading &&
         firstComment.precedingNode &&
-        !firstComment.followingNode?.ruleIndex === ALParser.RULE_statementWithSeparator &&
         !firstComment.followingNode?.ruleIndex === ALParser.RULE_statement
     ) {
         // Prettier formatter inserts a blank line before the first trailing comment
@@ -1115,7 +1110,7 @@ function printFieldGroupFieldsList(path, options, print) {
 //#region Table extension functions
 
 function printTableExtObject(path, options, print) {
-    // Grammar: TABLEEXTENSION INTEGER_LITERAL identifier EXTENDS IDENTIFIER LBRACE tableExtPropertiesList? tableExtFieldsList? tableKeysSection? (variablesList | triggersList | proceduresList)* RBRACE;
+    // Grammar: TABLEEXTENSION INTEGER_LITERAL identifier EXTENDS IDENTIFIER LBRACE tableExtPropertiesList? tableExtFieldsList? tableKeysSection? (variablesList | triggerDefinition | procedureDefinition)* RBRACE;
     const children = path.node.children;
 
     const objectIdx = children.findIndex(c => c.symbol?.type === ALParser.TABLEEXTENSION);
@@ -1143,7 +1138,7 @@ function printTableExtObject(path, options, print) {
     return [tableExt, " ", objectId, " ", objectName, " ", extendsKeyword, " ", extendedObjectName, hardline, lBrace, ...body, rBrace];
 }
 
-function printTableExtFieldModification(path, options, print) {
+function printTableExtFieldModification(path, node, print) {
     // Grammar: MODIFY LPAREN identifier RPAREN LBRACE tableFieldPropertiesList? triggersList? RBRACE;
     const children = path.node.children;
     const modifyKeyword = path.call(print, 'children', 0);
@@ -1809,7 +1804,7 @@ function printPageExtLayoutModificationBlock(path, options, print) {
 }
 
 function printPageExtElementModificationBlock(path, options, print) {
-    // Grammar: MODIFY LPAREN identifier RPAREN LBRACE (pageFieldPropertiesList | actionPropertiesList | triggersList)* RBRACE
+    // Grammar: MODIFY LPAREN identifier RPAREN LBRACE (pageFieldPropertyItem | actionPropertyItem | triggerDefinition)* RBRACE
     const children = path.node.children;
     const lBraceIdx = children.findIndex(c => c.symbol?.type === ALParser.LBRACE);
 
@@ -1820,13 +1815,16 @@ function printPageExtElementModificationBlock(path, options, print) {
 
     const layoutElements = [];
     for (let i = lBraceIdx + 1; i < children.length - 1; i++) {
+        removeBlankLinesAroundCodeMemberComments(children[i]);
+        if (i > lBraceIdx + 1) {
+            layoutElements.push(isCodeMember(children[i - 1]) && isCodeMember(children[i]) ? [hardline, hardline] : hardline);
+        }
         layoutElements.push(path.call(print, 'children', i));
     }
-    path.call(print, 'children', lBraceIdx + 1);
     const lBrace = path.call(print, 'children', lBraceIdx);
     const rBrace = path.call(print, 'children', children.length - 1);
 
-    return [...anchor, hardline, lBrace, indent([hardline, join(hardline, layoutElements)]), hardline, rBrace];
+    return [...anchor, hardline, lBrace, indent([hardline, ...layoutElements]), hardline, rBrace];
 }
 
 function printPageExtensionActions(path, options, print) {
@@ -1882,7 +1880,7 @@ function printPageExtViewAddition(path, options, print) {
 
 function printInterfaceObject(path, options, print) {
     const children = path.node.children;
-    // Grammar: INTERFACE identifier (EXTENDS identifiersList)? LBRACE interfacePropertiesList? (procedureDeclaration | proceduresList)* RBRACE;
+    // Grammar: INTERFACE identifier (EXTENDS identifiersList)? LBRACE interfacePropertiesList? (procedureDeclaration | procedureDefinition)* RBRACE;
     const keyword = path.call(print, 'children', 0);
     const objectName = path.call(print, 'children', 1);
 
@@ -1892,19 +1890,20 @@ function printInterfaceObject(path, options, print) {
         properties = path.call(print, 'children', propsListIdx);
     }
 
-    const procListStart = children.findIndex(c => c.ruleIndex === ALParser.RULE_procedureDeclaration || c.ruleIndex === ALParser.RULE_proceduresList);
+    const procListStart = children.findIndex(c => c.ruleIndex === ALParser.RULE_procedureDeclaration || c.ruleIndex === ALParser.RULE_procedureDefinition);
     const procListEnd = children.length - 1;
     const procDeclDocs = [];
     if (procListStart > -1) {
         for (let i = procListStart; i < procListEnd; i++) {
             if (i > procListStart) {
-                if (children[i].ruleIndex !== children[i - 1].ruleIndex) {
+                if (isCodeMember(children[i]) || isCodeMember(children[i - 1])) {
                    procDeclDocs.push([hardline, hardline]);
                 }
                 else {
                     procDeclDocs.push(hardline);
                 }
             }
+            removeBlankLinesAroundCodeMemberComments(children[i]);
             procDeclDocs.push(path.call(print, 'children', i));
         }
     }
@@ -2298,12 +2297,13 @@ function printReportDataItemElementsList(path, options, print) {
 }
 
 function printReportRequestPage(path, options, print) {
-    // Grammar: REQUESTPAGE LBRACE pagePropertiesList? layoutDefinition? (triggersList | variablesList | proceduresList | actionsDefinition)* RBRACE;
+    // Grammar: REQUESTPAGE LBRACE pagePropertiesList? layoutDefinition? (triggerDefinition | variablesList | procedureDefinition | actionsDefinition)* RBRACE;
 
     const children = path.node.children;
 
     const elements = [];
     for (let i = 2; i < children.length - 1; i++) {
+        removeBlankLinesAroundCodeMemberComments(children[i]);
         const el = path.call(print, 'children', i);
         if (Array.isArray(el) && el.length > 0)
             elements.push(el);
@@ -2680,20 +2680,19 @@ function printTriggerDefinition(path, options, print) {
     return [...signature, ...vars, ...body];
 }
 
-function printProceduresList(path, options, print) {
-    // Grammar: procedureDefinition+
+function printTriggersList(path, options, print) {
+    // Grammar: triggerDefinition+
     const children = path.node.children;
-    const procedures = [];
+    const triggers = [];
     for (let i = 0; i < children.length; i++) {
-        removeBlankLineBeforeLeadingComment(children[i]);
-        removeBlankLineAroundTrailingComment(children[i]);
-        procedures.push(path.call(print, 'children', i));
+        removeBlankLinesAroundCodeMemberComments(children[i]);
+        triggers.push(path.call(print, 'children', i));
     }
 
-    // To avoid inserting redundant line breaks after the trailing comment attached to the procedures list node
+    // To avoid inserting redundant line breaks after the trailing comment attached to the triggers list node
     removeBlankLineAroundTrailingComment(path.node);
 
-    return join([hardline, hardline], procedures);
+    return join([hardline, hardline], triggers);
 }
 
 function printProcedureDefinition(path, options, print) {
@@ -2803,46 +2802,38 @@ function printProcReturnType(path, options, print) {
 }
 
 function printStatementList(path, options, print) {
+    // Grammar: statement (SEMICOLON statement?)* | (SEMICOLON statement?)+
     const children = path.node.children;
+    const items = getStatementListItems(path.node);
     const stmtDocs = [];
-    const paragraphs = [];
 
-    for (let i = 0; i < children.length; i++) {
-        paragraphs.push(isParagraphStatement(children[i]));
-    }
-
-    for (let i = 0; i < children.length; i++) {
-        let doc = path.call(print, 'children', i);
-        if (i === children.length - 1 && children[i].ruleIndex === ALParser.RULE_statement) {
-            // The last statement in the list can end without the terminating semicolon. Printer will add it.
-            // To determine whether the semicolon is present or not, we check the parser rule for the node.
-            // Elements of the statement list can be either "statment" or "statementWithSeparator".
-            doc = [doc, ";"];
-        }
+    for (let i = 0; i < items.length; i++) {
+        const { statementIdx, separatorIdx, firstLine, lastLine } = items[i];
 
         if (i > 0) {
             stmtDocs.push(hardline);
 
+            const previousStatement = children[items[i - 1].statementIdx];
             if (
-                paragraphs[i - 1] ||
-                paragraphs[i] ||
-                children[i].start.line > children[i - 1].stop.line + 1 ||
-                shouldAddBlankLineAfter(children[i - 1])
+                isParagraphStatement(previousStatement) ||
+                isParagraphStatement(children[statementIdx]) ||
+                firstLine > items[i - 1].lastLine + 1 ||
+                (previousStatement && shouldAddBlankLineAfter(previousStatement))
             ) {
                 stmtDocs.push(hardline);
             }
         }
-        
-        stmtDocs.push(doc);
+
+        stmtDocs.push([
+            statementIdx > -1 ? path.call(print, 'children', statementIdx) : "",
+            // The last statement in the list can end without the terminating semicolon. Printer will add it.
+            separatorIdx > -1 ? path.call(print, 'children', separatorIdx) : ";"
+        ]);
     }
 
     return stmtDocs.length > 0
         ? stmtDocs
         : "";
-}
-
-function printStatementWithSeparator(path, options, print) {
-    return path.map(print, 'children');
 }
 
 function printStatement(path, options, print) {
@@ -3066,7 +3057,7 @@ function printCaseStatement(path, options, print) {
 }
 
 function printCaseBranch(path, options, print) {
-    // Grammar: expression ((COMMA | RANGE_OP) expression)* COLON (statement | statementWithSeparator | SEMICOLON);
+    // Grammar: expression ((COMMA | RANGE_OP) expression)* COLON (statement SEMICOLON? | SEMICOLON);
 
     const colonIdx = path.node.children.findIndex(c => c.symbol?.type === ALParser.COLON);
 
@@ -3092,9 +3083,10 @@ function printCaseBranch(path, options, print) {
     }
 
     const colon = path.call(print, 'children', colonIdx);
-    const statement = path.call(print, 'children', colonIdx + 1);
-    if (path.node.children[colonIdx + 1].ruleIndex === ALParser.RULE_statement) {  // If the statement in a case branch ends with semicolon, its type must be statementWithSeparator
-        statement.push(";");
+    const statement = [path.call(print, 'children', colonIdx + 1)];
+    if (path.node.children[colonIdx + 1].ruleIndex === ALParser.RULE_statement) {
+        // Add the terminating semicolon if it is missing
+        statement.push(colonIdx + 2 < path.node.children.length ? path.call(print, 'children', colonIdx + 2) : ";");
     }
 
     return [join(hardline, conditions), colon, indent([hardline, statement])];
@@ -3175,9 +3167,12 @@ function printMultipartExpression(path, options, print, args) {
     return children.length > 1 ? group(parts) : parts;
 }
 
-function printLogicalInExpression(path, options, print) {
-    // Grammar: logicalAndExpression IN LBRACKET logicalAndExpression ((COMMA|RANGE_OP) logicalAndExpression)* RBRACKET;
+function printLogicalInExpression(path, options, print, args) {
+    // Grammar: equalityExpression (IN LBRACKET logicalOrExpression ((COMMA|RANGE_OP) logicalOrExpression)* RBRACKET)?;
     const children = path.node.children;
+    if (children.length === 1)
+        return path.map(() => print(path, args), 'children');
+
     const components = [];
     components.push(path.call(print, 'children', 0));  // Left expression
     components.push([" ", path.call(print, 'children', 1), " "]);  // "in" keyword
@@ -3243,8 +3238,11 @@ function printExitStatement(path, options, print, args) {
     return stmt;
 }
 
-function printTernaryExpression(path, options, print) {
-    // Grammar: (logicalOrExpression | logicalInExpression) QUESTION_MARK (logicalOrExpression | logicalInExpression) COLON (logicalOrExpression | logicalInExpression);
+function printExpression(path, options, print, args) {
+    // Grammar: logicalOrExpression (QUESTION_MARK logicalOrExpression COLON logicalOrExpression)?;
+    if (path.node.children.length === 1)
+        return path.map(() => print(path, args), 'children');
+
     return [
         path.call(print, 'children', 0),  // Evaluated expresion
         group(
@@ -3266,7 +3264,7 @@ function printALObject(path, options, print, objectType) {
     // Grammar is similar for most objects.
     // For example, table grammar: TABLE INTEGER_LITERAL identifier LBRACE
     //              tablePropertyList? variablesList? tableFieldsList? tableKeysSection?
-    //              variablesList? triggersList? variablesList? proceduresList? variablesList?
+    //              variablesList? (triggerDefinition | procedureDefinition | variablesList)*
     //          RBRACE
 
     // Codeunit and Enum objects can implement interfaces and therefore additonally have an optional IMPLEMENTS block
@@ -3556,6 +3554,9 @@ function printAllElements(path, options, print, elementStart, elementEnd) {
     for (let i = elementStart + 1; i < elementEnd; i++) {
         removeBlankLineBeforeLeadingComment(path.node.children[i]);
     }
+    for (let i = elementStart; i < elementEnd; i++) {
+        removeBlankLinesAroundCodeMemberComments(path.node.children[i]);
+    }
 
     for (let i = elementStart; i < elementEnd; i++) {
         const el = path.call(print, 'children', i);
@@ -3580,12 +3581,14 @@ function printElementsInGroups(path, options, print, elementStart, elementEnd) {
     }
 
     for (let i = elementStart; i < elementEnd; i++) {
+        removeBlankLinesAroundCodeMemberComments(path.node.children[i]);
+
         switch (true) {
             case isALObjectPropertiesList(path.node.children[i]):
                 objectElements.properties = path.call(print, 'children', i);
                 break;
 
-            case path.node.children[i].ruleIndex === ALParser.RULE_proceduresList:
+            case path.node.children[i].ruleIndex === ALParser.RULE_procedureDefinition:
                 objectElements.procedures.push(path.call(print, 'children', i));
                 break;
 
@@ -3656,7 +3659,7 @@ function buildObjectFromElementGroups(objectElements, options) {
         elementDocs.push(objectElements.vars);
 
     if (objectElements.procedures.length > 0)
-        elementDocs.push(objectElements.procedures);
+        elementDocs.push(...objectElements.procedures);
 
     if (options.groupGlobalVars === "bottom" && objectElements.vars.length > 0)
         elementDocs.push(objectElements.vars);
@@ -3689,6 +3692,18 @@ function removeBlankLineAroundTrailingComment(node) {
     if (trailingCommentIndex > -1) {
         node.comments[trailingCommentIndex].addBlankLineBefore = false;
         node.comments[trailingCommentIndex].addBlankLineAfter = false;
+    }
+}
+
+function isCodeMember(node) {
+    return node.ruleIndex === ALParser.RULE_procedureDefinition || node.ruleIndex === ALParser.RULE_triggerDefinition;
+}
+
+function removeBlankLinesAroundCodeMemberComments(node) {
+    // Blank lines between procedures and triggers are inserted by the printer of the parent node
+    if (isCodeMember(node)) {
+        removeBlankLineBeforeLeadingComment(node);
+        removeBlankLineAroundTrailingComment(node);
     }
 }
 

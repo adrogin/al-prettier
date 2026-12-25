@@ -1244,4 +1244,59 @@ codeunit 50000 MyCodeunit
         return alFormat(code).then(formattedCode =>
             expect(formattedCode).to.equal(expected))
     });
+
+    it('Else following an if statement in the last case branch belongs to the if statement', () => {
+        const code = `codeunit 50000 MyCodeunit
+{
+    procedure Test()
+    begin
+        case Option of
+            1:
+                if Condition then
+                    CallProcedure1()
+                else
+                    CallProcedure2();
+        end;
+    end;
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
+
+    it('Else following a terminated if statement in the last case branch belongs to the case statement', () => {
+        const code = `codeunit 50000 MyCodeunit
+{
+    procedure Test()
+    begin
+        case Option of
+            1:
+                if Condition then
+                    CallProcedure1();
+            else
+                CallProcedure2();
+        end;
+    end;
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
+
+    it('Chained member access, multiple array indexes and scope operators', () => {
+        const code = `codeunit 50000 MyCodeunit
+{
+    procedure Test()
+    begin
+        Value := Matrix[1][2].Items.Get(Index).Name[3];
+        Rec.Buffer.Validate(Type, Rec.Type::Item);
+    end;
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
 });
