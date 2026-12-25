@@ -401,4 +401,24 @@ xmlport 50000 ImportExportXml {
 
         return alFormat(code).then(formattedCode => expect(formattedCode).to.equal(expected));
     });
+
+    it('Table element with a namespace in the source table name', () => {
+        const code = `xmlport 50000 MyXmlPort
+{
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(CapLedgEntry; Microsoft.Manufacturing.Capacity."Capacity Ledger Entry")
+            {
+                XmlName = 'CapLedgEntry';
+            }
+        }
+    }
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
 });

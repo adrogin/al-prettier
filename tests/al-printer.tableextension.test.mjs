@@ -129,7 +129,7 @@ tableextension 55111 "Let's Extend Something" extends "Something Extendable"
 {
   fields
   {
-    modify("Some Field") {}
+    modify("Some Field") { }
   }
 }
 `;

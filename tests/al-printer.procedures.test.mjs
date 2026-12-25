@@ -209,4 +209,76 @@ codeunit 60000 CodeunitWithProcedure
         return alFormat(code).then(formattedCode =>
             expect(formattedCode).to.equal(expected))
     });
+
+    it('Alternative procedure signatures in preprocessor directives', () => {
+        const code = `codeunit 50000 MyCodeunit
+{
+#if not CLEAN26
+    local procedure GetPageID(RecRef: RecordRef) Result: Integer
+#else
+    local procedure GetPageID(RecRef: RecordRef): Integer
+#endif
+    var
+        PageID: Integer;
+    begin
+        exit(PageID);
+    end;
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
+
+    it('Alternative procedure signatures with attributes in preprocessor directives', () => {
+        const code = `codeunit 50000 MyCodeunit
+{
+    [IntegrationEvent(false, false)]
+#if not CLEAN27
+    [Obsolete('Parameter will be changed.', '27.0')]
+    local procedure OnBeforeUpdate(var Caption: Text[80])
+#else
+    local procedure OnBeforeUpdate(var Caption: Text)
+#endif
+    begin
+    end;
+
+    procedure Next()
+    begin
+    end;
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
+
+    it('Keywords in alternative procedure signatures are lowercased', () => {
+        const code = `codeunit 50000 MyCodeunit
+{
+#if not CLEAN26
+    PROCEDURE Test(): Integer
+#else
+    PROCEDURE Test(): Decimal
+#endif
+    BEGIN
+    END;
+}
+`;
+
+        const expected = `codeunit 50000 MyCodeunit
+{
+#if not CLEAN26
+    procedure Test(): Integer
+#else
+    procedure Test(): Decimal
+#endif
+    begin
+    end;
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(expected))
+    });
 });

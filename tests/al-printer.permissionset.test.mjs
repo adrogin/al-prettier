@@ -101,4 +101,15 @@ permissionset 50000 MyAppPermissions
 
         return alFormat(code, { removeEmptyElements: true }).then(formattedCode => expect(formattedCode).to.equal(expected))
     });
+
+    it('Wildcard in object permissions', () => {
+        const code = `permissionset 50000 MyPermissionSet
+{
+    Permissions = codeunit * = X, table * = X, tabledata "My Table" = RIMD;
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
 });

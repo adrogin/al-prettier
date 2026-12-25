@@ -55,4 +55,21 @@ codeunit 50000 MyCodeunit
         return alFormat(code).then(formattedCode =>
             expect(formattedCode).to.equal(expected))
     });
+
+    it('Asserterror with an empty statement', () => {
+        const code = `codeunit 50000 MyCodeunit
+{
+    procedure Test()
+    begin
+        asserterror;
+        if Condition then
+            asserterror;
+        asserterror CallProcedure();
+    end;
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
 });

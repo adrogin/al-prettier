@@ -744,4 +744,19 @@ describe('Table field types', () => {
 
         return alFormat(code).then(formattedCode => expect(formattedCode).to.equal(expected));
     });
+
+    it('All field groups are printed when a table has multiple field groups', () => {
+        const code = `table 50000 MyTable
+{
+    fieldgroups
+    {
+        fieldgroup(DropDown; "No.", Description) { }
+        fieldgroup(Brick; "No.", Image) { }
+    }
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
 });

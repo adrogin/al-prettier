@@ -433,7 +433,8 @@ function orFormatter(token) {
 
 function procedureFormatter(token) {
     if (token.parentCtx.ruleIndex === ALParser.RULE_procedureDeclaration ||
-        token.parentCtx.ruleIndex === ALParser.RULE_procedureDefinition
+        token.parentCtx.ruleIndex === ALParser.RULE_procedureDefinition ||
+        token.parentCtx.ruleIndex === ALParser.RULE_procedureSignatureVariant
     ) {
         return token.symbol.text.toLowerCase();
     }

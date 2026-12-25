@@ -1299,4 +1299,30 @@ codeunit 50000 MyCodeunit
         return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
             expect(formattedCode).to.equal(code))
     });
+
+    it('Multiple else branches of a case statement in preprocessor directives', () => {
+        const code = `codeunit 50000 MyCodeunit
+{
+    procedure Test()
+    begin
+        case Option of
+            1:
+                CallProcedure1();
+#if not CLEAN27
+            else begin
+                CallProcedure2();
+                CallProcedure3();
+            end;
+#else
+            else
+                CallProcedure2();
+#endif
+        end;
+    end;
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
 });
