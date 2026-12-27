@@ -1,5 +1,32 @@
 # Changelog
 
+## Version v0.7.0
+
+### Performance
+
+- Parsing of large and complex files is significantly faster. The slowest files tested, which used to take between 5 and 28 seconds to parse, now take one second or less.
+
+### Parsing & formatting fixes
+
+- Alternative versions of a procedure signature in `#if`..`#else` blocks
+- Alternative `else` branches of a **case** statement in `#if`..`#else` blocks
+- **Asserterror** followed by an empty statement (`asserterror;`)
+- Wildcard object names in permission sets, e.g. `codeunit * = X`
+- Unquoted names with namespaces in **DotNet** assembly definitions and XMLport table elements
+- **TestPage** and **TestRequestPage** variables referencing the page by ID, e.g. `TestPage 315`
+- Separators in repeater controls
+- Triggers, variables and procedures in the request page of a report extension
+- Extra byte order mark at the beginning of a file no longer causes a parser error
+- `else` following a terminated `if` statement in the last branch of a **case** statement is now printed as the `else` branch of the **case**, not of the `if`
+- When a table had multiple field groups, the formatter printed the first one repeatedly instead of the others. All field groups are now printed correctly.
+- Empty `modify()` blocks in table extensions no longer crash the formatter
+- Files containing only comments no longer crash the formatter
+- Procedures separated by global variables are now printed with a blank line between them when the variables are grouped
+
+### VS Code extension
+
+- The "ALPrettier" output channel no longer opens automatically when a file can't be formatted. Error details are still written to the channel.
+
 ## Version v0.6.1
 
 - Support for new functionality in runtime 18: default interface implementation directly in the interface object.
