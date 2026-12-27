@@ -630,4 +630,36 @@ report 8614 "Get Config. Tables"
 
         return alFormat(code).then(formattedCode => expect(formattedCode).to.equal(expected));
     });
+
+    it('Triggers, variables and procedures in the request page of a report extension', () => {
+        const code = `reportextension 50000 MyReportExt extends MyReport
+{
+    requestpage
+    {
+        layout
+        {
+            addafter(MyField)
+            {
+                field(NewField; NewValue) { }
+            }
+        }
+
+        var
+            NewValue: Integer;
+
+        trigger OnOpenPage()
+        begin
+            Initialize();
+        end;
+
+        local procedure Initialize()
+        begin
+        end;
+    }
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
 });

@@ -164,4 +164,25 @@ end;
 
         return alFormat(code).then(formattedCode => expect(formattedCode).to.equal(expected))
     });
+
+    it('Extra byte order mark at the beginning of the file is removed', () => {
+        const code = `\uFEFF\uFEFFcodeunit 50000 MyCodeunit
+{
+    procedure Test()
+    begin
+    end;
+}
+`;
+
+        const expected = `\uFEFFcodeunit 50000 MyCodeunit
+{
+    procedure Test()
+    begin
+    end;
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(expected))
+    });
 });

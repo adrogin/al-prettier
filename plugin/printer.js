@@ -211,7 +211,7 @@ function print(path, options, print, args) {
             return printTableExtObject(path, options, print);
 
         case ALParser.RULE_tableExtFieldModification:
-            return printTableExtFieldModification(path, node, print);
+            return printTableExtFieldModification(path, options, print);
 
         //#endregion Table extension object
 
@@ -559,6 +559,9 @@ function print(path, options, print, args) {
         case ALParser.RULE_procedureDefinition:
             return printProcedureDefinition(path, options, print);
 
+        case ALParser.RULE_procedureSignatureVariant:
+            return printProcedureSignature(path, options, print);
+
         case ALParser.RULE_procedureReturnType:
             return printProcReturnType(path, options, print);
 
@@ -773,6 +776,10 @@ function handleOwnLineComment(comment, text, options, ast, isLastComment) {
     if (!isLastComment)
         return false;
 
+    // There is no node to attach the comment to if the file contains only comments. These are printed with the compilation unit.
+    if (!comment.followingNode && !comment.precedingNode)
+        return false;
+
     if (comment.followingNode) {
         prettier.util.addLeadingComment(comment.followingNode, comment);
     }
@@ -850,7 +857,7 @@ function printCompilationUnit(path, options, print) {
         }
     }
 
-    const result = [];
+    const result = path.node.comments ? printDanglingComments(path, options) : [];
     if (namespace.length > 0) {
         result.push(...namespace, hardline);
         if (usingRefListIdx > -1 || objectDefinitionIdx > -1)
@@ -867,6 +874,27 @@ function printCompilationUnit(path, options, print) {
     }
 
     return result;
+}
+
+function printDanglingComments(path, options) {
+    // Comments in a file without any AL objects
+    const docs = [];
+    let previousComment;
+
+    path.each(() => {
+        const comment = path.node;
+        if (comment.leading || comment.trailing)
+            return;
+
+        if (previousComment && comment.symbol.startLine > previousComment.symbol.startLine + previousComment.value.split("\n").length) {
+            docs.push(hardline);
+        }
+        docs.push(printComment(path, options), hardline);
+        comment.printed = true;
+        previousComment = comment;
+    }, 'comments');
+
+    return docs;
 }
 
 function printObjectDefinition(path, options, print) {
@@ -1052,7 +1080,7 @@ function printFieldGroupsList(path, options, print) {
     const items = [];
 
     for (let i = 2; i < rBraceIdx; i++) {
-        items.push(path.call(print, 'children', 2));
+        items.push(path.call(print, 'children', i));
     }
 
     if (options.removeEmptyElements && items.length === 0)
@@ -1138,7 +1166,7 @@ function printTableExtObject(path, options, print) {
     return [tableExt, " ", objectId, " ", objectName, " ", extendsKeyword, " ", extendedObjectName, hardline, lBrace, ...body, rBrace];
 }
 
-function printTableExtFieldModification(path, node, print) {
+function printTableExtFieldModification(path, options, print) {
     // Grammar: MODIFY LPAREN identifier RPAREN LBRACE tableFieldPropertiesList? triggersList? RBRACE;
     const children = path.node.children;
     const modifyKeyword = path.call(print, 'children', 0);
@@ -1159,7 +1187,7 @@ function printTableExtFieldModification(path, node, print) {
         body = [hardline, lbrace, indent([hardline, join([hardline, hardline], elementDocs)]), hardline, rbrace];
     }
     else {
-        body = formatEmptyBraces(options, lBrace, rBrace);
+        body = formatEmptyBraces(options, lbrace, rbrace);
     }
 
     return [...signature, ...body];
@@ -2454,7 +2482,7 @@ function printXmlPortTextElement(path, options, print) {
 }
 
 function printXmlPortTableElement(path, options, print) {
-    // Grammar: TABLEELEMENT LPAREN identifier SEMICOLON identifier RPAREN LBRACE xmlPortPropertiesList? (xmlPortFieldElement | xmlPortFieldAttribute | xmlPortTextElement)* triggersList? RBRACE;
+    // Grammar: TABLEELEMENT LPAREN identifier SEMICOLON identifierWithNamespace RPAREN LBRACE xmlPortPropertiesList? (xmlPortFieldElement | xmlPortFieldAttribute | xmlPortTextElement)* triggersList? RBRACE;
     return printXmlPortElementWithDataSource(path, options, print);    
 }
 
@@ -2696,22 +2724,53 @@ function printTriggersList(path, options, print) {
 }
 
 function printProcedureDefinition(path, options, print) {
-    // Grammar: procedureAttributesList? (LOCAL | INTERNAL)? PROCEDURE IDENTIFIER LPAREN parameterList? RPAREN procedureReturnType? variablesList? BEGIN statementList? END SEMICOLON
+    // Grammar: procedureAttributesList? (LOCAL | INTERNAL)? PROCEDURE IDENTIFIER LPAREN parameterList? RPAREN procedureReturnType? SEMICOLON?
+    //          procedureSignatureVariant* variablesList? BEGIN statementList? END SEMICOLON
     const children = path.node.children;
 
-    const accessModifierIdx = children.findIndex(c => c.ruleIndex === ALParser.RULE_procedureAccessModifier);
-    const procKeywordIdx = children.findIndex(c => c.symbol?.type === ALParser.PROCEDURE);
     const varListIdx = children.findIndex(c => c.ruleIndex === ALParser.RULE_variablesList);
-    const lParenIdx = children.findIndex(c => c.symbol?.type === ALParser.LPAREN);
-    const rParenIdx = children.findIndex(c => c.symbol?.type === ALParser.RPAREN);
-    const returnTypeIdx = children.findIndex(c => c.ruleIndex === ALParser.RULE_procedureReturnType);
     const beginIdx = children.findIndex(c => c.symbol?.type === ALParser.BEGIN);
     const endIdx = children.findIndex(c => c.symbol?.type === ALParser.END);
     const statementListId = endIdx > beginIdx + 1 ? beginIdx + 1 : -1;
 
-    const proc = path.call(print, 'children', procKeywordIdx);
     const begin = path.call(print, 'children', beginIdx);
     const end = path.call(print, 'children', endIdx);
+
+    // Alternative signatures of the same procedure declared in the preprocessor #if..#else blocks
+    const signatureVariants = [];
+    for (let i = 0; i < beginIdx; i++) {
+        if (children[i].ruleIndex === ALParser.RULE_procedureSignatureVariant) {
+            signatureVariants.push(hardline, path.call(print, 'children', i));
+        }
+    }
+
+    // variablesList: any rule context between RPAREN and BEGIN
+    const varDocs = varListIdx > 0 ? path.call(print, 'children', varListIdx) : [];
+
+    const vars = varDocs.length > 0 ? [hardline, varDocs] : [];
+    const semicolon = children[children.length - 1].symbol?.type === ALParser.SEMICOLON
+        ? path.call(print, 'children', children.length - 1)
+        : ";";  // Adding the trailing semicolon after the "end" if it is missing.
+                // TODO: This may break comment allocation if a comment is placed after the keyword. Need to reattach the comment in this case.
+
+    const body = statementListId > 0
+        ? [hardline, begin, indent([hardline, path.call(print, 'children', statementListId)]), hardline, end, semicolon]
+        : [hardline, begin, hardline, end, semicolon];
+
+    return [...printProcedureSignature(path, options, print), ...signatureVariants, ...vars, ...body];
+}
+
+function printProcedureSignature(path, options, print) {
+    // Grammar: procedureAttributesList? (LOCAL | INTERNAL)? PROCEDURE IDENTIFIER LPAREN parameterList? RPAREN procedureReturnType? SEMICOLON?
+    const children = path.node.children;
+
+    const accessModifierIdx = children.findIndex(c => c.ruleIndex === ALParser.RULE_procedureAccessModifier);
+    const procKeywordIdx = children.findIndex(c => c.symbol?.type === ALParser.PROCEDURE);
+    const lParenIdx = children.findIndex(c => c.symbol?.type === ALParser.LPAREN);
+    const rParenIdx = children.findIndex(c => c.symbol?.type === ALParser.RPAREN);
+    const returnTypeIdx = children.findIndex(c => c.ruleIndex === ALParser.RULE_procedureReturnType);
+
+    const proc = path.call(print, 'children', procKeywordIdx);
 
     let attributes = [];
     if (children[0].ruleIndex === ALParser.RULE_procedureAttributesList) {
@@ -2729,10 +2788,7 @@ function printProcedureDefinition(path, options, print) {
     // to the next hardline instead of staying on the parameter's own line.
     const hasTrailingParamComment = paramListNode?.comments?.some(comment => comment.trailing);
 
-    // variablesList: any rule context between RPAREN and BEGIN
-    const varDocs = varListIdx > 0 ? path.call(print, 'children', varListIdx) : [];
-
-    let signature = [proc, " ", name, path.call(print, 'children', lParenIdx),
+    const signature = [proc, " ", name, path.call(print, 'children', lParenIdx),
         group(hasTrailingParamComment ? [indent([softline, paramDoc]), hardline] : indent([softline, paramDoc])),
         path.call(print, 'children', rParenIdx)];
 
@@ -2747,17 +2803,7 @@ function printProcedureDefinition(path, options, print) {
         accessModifier = [path.call(print, 'children', accessModifierIdx), " "];
     }
 
-    const vars = varDocs.length > 0 ? [hardline, varDocs] : [];
-    const semicolon = children[children.length - 1].symbol?.type === ALParser.SEMICOLON
-        ? path.call(print, 'children', children.length - 1)
-        : ";";  // Adding the trailing semicolon after the "end" if it is missing.
-                // TODO: This may break comment allocation if a comment is placed after the keyword. Need to reattach the comment in this case.
-
-    const body = statementListId > 0
-        ? [hardline, begin, indent([hardline, path.call(print, 'children', statementListId)]), hardline, end, semicolon]
-        : [hardline, begin, hardline, end, semicolon];
-
-    return [...attributes, ...accessModifier, ...signature, ...returnType, ...vars, ...body];
+    return [...attributes, ...accessModifier, ...signature, ...returnType];
 }
 
 function printProcedureAttributes(path, options, print) {
@@ -2842,7 +2888,9 @@ function printStatement(path, options, print) {
     let stmtStartIdx = 0;
     if (path.node.children[0].symbol?.type == ALParser.ASSERTERROR) {
         statement.push(path.call(print, 'children', 0));
-        statement.push(" ");
+        if (path.node.children.length > 1) {
+            statement.push(" ");
+        }
         stmtStartIdx++;
     }
 
@@ -3025,14 +3073,13 @@ function printWhileLoopStatement(path, options, print) {
 }
 
 function printCaseStatement(path, options, print) {
-    // Grammar: CASE expression OF caseBranch* (elseStatement SEMICOLON?)? END
+    // Grammar: CASE expression OF caseBranch* caseElseStatement* END
     const children = path.node.children;
     const caseKeyword = path.call(print, 'children', 0);
     const ofKeyword = path.call(print, 'children', 2);
     const endKeyword = path.call(print, 'children', path.node.children.length - 1);
 
     const elseIdx = path.node.children.findIndex(c => c.ruleIndex === ALParser.RULE_caseElseStatement);
-    let elseBranch = elseIdx > -1 ? path.call(print, 'children', elseIdx) : [];
 
     const switchExpr = path.call(print, 'children', 1);
     const branches = [];
@@ -3042,7 +3089,10 @@ function printCaseStatement(path, options, print) {
         branches.push(path.call(print, 'children', i));
     }
     if (elseIdx > -1) {
-        branches.push(elseBranch);
+        // Multiple else branches are possible if they are declared in the preprocessor #if..#else blocks
+        for (let i = elseIdx; i < children.length - 1; i++) {
+            branches.push(path.call(print, 'children', i));
+        }
     }
 
     const stmt = [];
@@ -3324,7 +3374,7 @@ function printDotNetAssemblyRefsList(path, options, print) {
 }
 
 function printDotNetAssemblyRef(path, options, print) {
-    // Grammar: ASSEMBLY LPAREN identifier RPAREN LBRACE dotNetAssemblyPropertiesList? dotNetAssemblyTypesList? RBRACE
+    // Grammar: ASSEMBLY LPAREN identifierWithNamespace RPAREN LBRACE dotNetAssemblyPropertiesList? dotNetAssemblyTypesList? RBRACE
     const docs = [];
     docs.push(
         path.call(print, 'children', 0),

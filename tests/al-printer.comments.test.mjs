@@ -713,4 +713,18 @@ interface "Label Data"
 
         return alFormat(code).then(formattedCode => expect(formattedCode).to.equal(expected))
     });
+
+    it('File containing only comments', () => {
+        const code = `// First line
+// Second line
+
+/* Block
+   comment */
+#pragma warning disable AA0001
+// Last line
+`;
+
+        return alFormat(code).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
 });

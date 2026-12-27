@@ -829,4 +829,17 @@ codeunit 55555 MyCodeunit
 
         return alFormat(code).then(formattedCode => expect(formattedCode).to.equal(expected));
     });
+
+    it('Test page and test request page variables referenced by ID', () => {
+        const code = `codeunit 50000 MyCodeunit
+{
+    var
+        VATEntriesPage: TestPage 315;
+        CustomerRequestPage: TestRequestPage 101;
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
 });

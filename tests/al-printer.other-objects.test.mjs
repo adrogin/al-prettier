@@ -84,4 +84,18 @@ describe('Namespace tests', () => {
     it('Source file containing only namespace without object', () => {
         return alFormat('namespace My.Namespace;').then(formattedCode => expect(formattedCode).to.equal('namespace My.Namespace;\n'));
     });
+
+    it('DotNet assembly name with namespace without quotes', () => {
+        const code = `dotnet
+{
+    assembly(System.Security.Principal.Windows)
+    {
+        type(System.Security.Principal.WindowsIdentity; WindowsIdentity) { }
+    }
+}
+`;
+
+        return alFormat(code, { tabWidth: 4 }).then(formattedCode =>
+            expect(formattedCode).to.equal(code))
+    });
 });
